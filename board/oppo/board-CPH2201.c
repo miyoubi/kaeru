@@ -47,11 +47,9 @@ static int oppo_bootmode_hook(void) {
     int ret = ((int (*)(void))(OPPO_BOOTMODE_FIXUP | 1))();
     bootmode_t mode = get_bootmode();
 
-    video_printf("[kaeru] fixup ret=%d mode=%d\n", ret, mode);
-
     if (mode == BOOTMODE_RECOVERY) {
         set_bootmode(BOOTMODE_FASTBOOT);
-        video_printf("[kaeru] recovery -> fastboot\n");
+        printf("[kaeru] recovery -> fastboot\n");
     }
 
     return ret;
@@ -62,7 +60,6 @@ FASTBOOT_CMD(bldr_spoof, "oem bldr_spoof", cmd_spoof_bootloader_lock, 1);
 
 void board_early_init(void) {
     printf("Entering early init for OPPO Reno 5 Pro 5G (CPH2201)\n");
-    video_printf("[kaeru] early mode=%d\n", get_bootmode());
 
     uint32_t addr = 0;
 
@@ -113,6 +110,14 @@ void board_early_init(void) {
 
 void board_late_init(void) {
     printf("Entering late init for OPPO Reno 5 Pro 5G (CPH2201)\n");
+
+    // Volume Down + Power is forced to fastboot by the OPPO fixup hook, so
+    // give recovery the Volume Up + Power combo instead. The kpd volume-up
+    // key is GPIO 0x14 (from the device tree).
+    if (mtk_detect_key(0x14)) {
+        printf("Volume up detected, forcing recovery\n");
+        set_bootmode(BOOTMODE_RECOVERY);
+    }
 
     int spoofing = is_spoofing_enabled();
     fastboot_publish("is-spoofing", spoofing ? "1" : "0");
