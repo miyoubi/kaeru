@@ -5,6 +5,8 @@
 
 #include <board_ops.h>
 
+static void late_init_hook(void);
+
 // Spoofed replacement for seccfg_get_lock_state(): report the bootloader as
 // locked while the real seccfg state is left untouched.
 static int spoof_lock_state(uint32_t *lock_state) {
@@ -109,6 +111,12 @@ void board_early_init(void) {
     }
 
     FORCE_RETURN(0x4C484180, 1);
+
+    // kaeru's late-init mechanism replaces an app() pointer in the apps
+    // table, but this LK calls app() directly from bootstrap2 and has no
+    // such pointer. Hook the actual bl to app() so board_late_init() runs.
+    printf("Hooking app() call at 0x4C429D10\n");
+    PATCH_CALL(0x4C429D10, (void *)late_init_hook, TARGET_THUMB);
 }
 
 void board_late_init(void) {
@@ -124,4 +132,11 @@ void board_late_init(void) {
 
     printf("Bootloader lock status spoofing enabled, applying patches.\n");
     apply_lock_spoof();
+}
+
+// Runs in place of the bootstrap2 -> app() call: perform the late port
+// initialization and then enter the real app().
+static void late_init_hook(void) {
+    board_late_init();
+    ((void (*)(void *))(CONFIG_APP_ADDRESS | 1))(0);
 }
