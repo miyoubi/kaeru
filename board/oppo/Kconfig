@@ -15,3 +15,9 @@ config OPPO_CPH2185
     default n
     help
       Say Y if you want to include support for oppo A15/A15s
+
+config OPPO_CPH2201
+    bool "Support OPPO Reno 5 Pro 5G"
+    default n
+    help
+      Say Y if you want to include support for OPPO Reno 5 Pro 5G
