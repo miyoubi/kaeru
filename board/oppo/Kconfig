@@ -21,3 +21,9 @@ config OPPO_CPH2201
     default n
     help
       Say Y if you want to include support for OPPO Reno 5 Pro 5G
+
+config OPPO_PDSM00
+    bool "Support OPPO Reno 5 Pro 5G (China)"
+    default n
+    help
+      Say Y if you want to include support for OPPO Reno 5 Pro 5G (China)
