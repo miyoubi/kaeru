@@ -129,8 +129,12 @@ void board_late_init(void) {
             int dp = mtk_detect_key(0x08); // hw power key
             int du = mtk_detect_key(0x14); // volume up gpio
 
-            video_printf("[kaeru] k1=%x k2=%x d1=%d d2=%d rst=%d pwr=%d up=%d\n",
+            char buf[96];
+            npf_snprintf(buf, sizeof(buf),
+                         "k1=%x k2=%x d1=%d d2=%d rst=%d pwr=%d up=%d",
                          key1, key2, d1, d2, dr, dp, du);
+            set_env("kaeru_keys", buf);
+            fastboot_publish("kaeru-keys", buf);
 
             if (d1 || d2) {
                 printf("Volume key held (0x%x/0x%x), forcing recovery\n", key1, key2);
