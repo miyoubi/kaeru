@@ -116,12 +116,23 @@ void board_late_init(void) {
     // codes are read from LK's kpd config structure (pointer at
     // 0x4C54EB84, codes at +0x138/+0x13C).
     if (get_bootmode() != BOOTMODE_FASTBOOT) {
+        // Force the keypad config to be loaded before reading it.
+        mtk_detect_key(0);
+
         uint32_t kpd = *(volatile uint32_t *)0x4C54EB84;
         if (kpd) {
             uint16_t key1 = *(volatile uint16_t *)(kpd + 0x138);
             uint16_t key2 = *(volatile uint16_t *)(kpd + 0x13c);
-            if ((key1 && key1 != 0xffff && mtk_detect_key(key1)) ||
-                (key2 && key2 != 0xffff && mtk_detect_key(key2))) {
+            int d1 = (key1 && key1 != 0xffff) ? mtk_detect_key(key1) : 0;
+            int d2 = (key2 && key2 != 0xffff) ? mtk_detect_key(key2) : 0;
+            int dr = mtk_detect_key(0x11); // hw reset key
+            int dp = mtk_detect_key(0x08); // hw power key
+            int du = mtk_detect_key(0x14); // volume up gpio
+
+            video_printf("[kaeru] k1=%x k2=%x d1=%d d2=%d rst=%d pwr=%d up=%d\n",
+                         key1, key2, d1, d2, dr, dp, du);
+
+            if (d1 || d2) {
                 printf("Volume key held (0x%x/0x%x), forcing recovery\n", key1, key2);
                 set_bootmode(BOOTMODE_RECOVERY);
             }
