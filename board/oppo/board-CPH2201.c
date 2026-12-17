@@ -5,6 +5,70 @@
 
 #include <board_ops.h>
 
+// Spoofed replacement for seccfg_get_lock_state(): report the bootloader as
+// locked while the real seccfg state is left untouched.
+static int spoof_lock_state(uint32_t *lock_state) {
+    if (lock_state) {
+        *lock_state = LKS_LOCK;
+    }
+    return 0;
+}
+
+// Applied from board_late_init (after platform_init has already synced the
+// RPMB boot info), so enabling the spoof never rewrites persistent state.
+static void apply_lock_spoof(void) {
+    uint32_t addr = 0;
+
+    // Redirect seccfg_get_lock_state() to our spoofed implementation.
+    addr = SEARCH_PATTERN(LK_START, LK_END, 0xB1D0, 0xB510, 0x4604, 0xF7FF, 0xFFDD);
+    if (addr) {
+        printf("Found seccfg_get_lock_state at 0x%08X\n", addr);
+        PATCH_BRANCH(addr, (void *)spoof_lock_state);
+    } else {
+        printf("seccfg_get_lock_state pattern not found!\n");
+    }
+
+    // Fastboot security gates reject commands once the lock state is
+    // spoofed. The device is physically unlocked, so drop the "not allowed
+    // in locked state" branch...
+    addr = SEARCH_PATTERN(LK_START, LK_END, 0xB1C8, 0x4820, 0x4478);
+    if (addr) {
+        printf("Found fastboot locked-state gate at 0x%08X\n", addr);
+        NOP(addr, 1);
+    } else {
+        printf("fastboot locked-state gate pattern not found!\n");
+    }
+
+    // ...and always skip the "not support on security" failure path.
+    addr = SEARCH_PATTERN(LK_START, LK_END, 0x68FB, 0x2B00, 0xD1E6);
+    if (addr) {
+        printf("Found fastboot security gate at 0x%08X\n", addr + 4);
+        PATCH_MEM(addr + 4, 0xE7E6);
+    } else {
+        printf("fastboot security gate pattern not found!\n");
+    }
+
+    // Report a green verified boot state and a locked AVB device state.
+    addr = SEARCH_PATTERN(LK_START, LK_END, 0xBB3B, 0x4A91, 0x447A);
+    if (addr) {
+        printf("Found AVB device state branch at 0x%08X\n", addr);
+        NOP(addr, 1);
+    } else {
+        printf("AVB device state branch pattern not found!\n");
+    }
+
+    addr = SEARCH_PATTERN(LK_START, LK_END, 0x2B03, 0xD807, 0xE8DF);
+    if (addr) {
+        printf("Found verifiedbootstate switch at 0x%08X\n", addr);
+        PATCH_MEM(addr, 0x2300);
+    } else {
+        printf("verifiedbootstate switch pattern not found!\n");
+    }
+}
+
+// kaeru bootloader lock spoofing control command.
+FASTBOOT_CMD(bldr_spoof, "oem bldr_spoof", cmd_spoof_bootloader_lock, 1);
+
 void board_early_init(void) {
     printf("Entering early init for OPPO Reno 5 Pro 5G (CPH2201)\n");
 
@@ -47,4 +111,15 @@ void board_early_init(void) {
 
 void board_late_init(void) {
     printf("Entering late init for OPPO Reno 5 Pro 5G (CPH2201)\n");
+
+    int spoofing = is_spoofing_enabled();
+    fastboot_publish("is-spoofing", spoofing ? "1" : "0");
+
+    if (!spoofing) {
+        printf("Bootloader lock status spoofing disabled.\n");
+        return;
+    }
+
+    printf("Bootloader lock status spoofing enabled, applying patches.\n");
+    apply_lock_spoof();
 }
