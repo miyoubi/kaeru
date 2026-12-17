@@ -107,6 +107,18 @@ void board_early_init(void) {
     } else {
         printf("orange state warning pattern not found!\n");
     }
+
+    // The long-press key combo only selects fastboot (bootmode 99) when the
+    // seccfg lock state reads as unlocked; otherwise it falls back to
+    // recovery. NOOP that check so the fastboot combo always works,
+    // independently of the real lock state or the bldr_spoof setting.
+    addr = SEARCH_PATTERN(LK_START, LK_END, 0x9B01, 0xB93B, 0x2363, 0x602B);
+    if (addr) {
+        printf("Found fastboot combo lock check at 0x%08X\n", addr + 2);
+        NOP(addr + 2, 1);
+    } else {
+        printf("fastboot combo lock check pattern not found!\n");
+    }
 }
 
 void board_late_init(void) {
