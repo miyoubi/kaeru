@@ -74,6 +74,7 @@ FASTBOOT_CMD(bldr_spoof, "oem bldr_spoof", cmd_spoof_bootloader_lock, 1);
 
 void board_early_init(void) {
     printf("Entering early init for OPPO Reno 5 Pro 5G (CPH2201)\n");
+    video_printf("[kaeru] early mode=%d\n", get_bootmode());
 
     uint32_t addr = 0;
 
