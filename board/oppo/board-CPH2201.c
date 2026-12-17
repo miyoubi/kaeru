@@ -49,11 +49,9 @@ static int oppo_bootmode_hook(void) {
     int ret = ((int (*)(void))(OPPO_BOOTMODE_FIXUP | 1))();
     bootmode_t mode = get_bootmode();
 
-    video_printf("[kaeru] fixup ret=%d mode=%d\n", ret, mode);
-
     if (mode == BOOTMODE_RECOVERY) {
         set_bootmode(BOOTMODE_FASTBOOT);
-        video_printf("[kaeru] recovery -> fastboot\n");
+        printf("[kaeru] recovery -> fastboot\n");
     }
 
     return ret;
@@ -64,7 +62,6 @@ FASTBOOT_CMD(bldr_spoof, "oem bldr_spoof", cmd_spoof_bootloader_lock, 1);
 
 void board_early_init(void) {
     printf("Entering early init for OPPO Reno 5 Pro 5G (CPH2201)\n");
-    video_printf("[kaeru] early mode=%d\n", get_bootmode());
 
     uint32_t addr = 0;
 
@@ -121,6 +118,40 @@ void board_early_init(void) {
 
 void board_late_init(void) {
     printf("Entering late init for OPPO Reno 5 Pro 5G (CPH2201)\n");
+
+    // Volume Down + Power is forced to fastboot by the OPPO fixup hook, so
+    // recovery uses Volume Up + Power. The keypad key codes are read from
+    // LK's kpd config structure (pointer at 0x4C54EB84, codes at
+    // +0x138/+0x13C) and checked once app() is about to start, so the key
+    // only needs to be held at that point rather than for a long period.
+    if (get_bootmode() != BOOTMODE_FASTBOOT) {
+        // Force the keypad config to be loaded before reading it.
+        mtk_detect_key(0);
+
+        uint32_t kpd = *(volatile uint32_t *)0x4C54EB84;
+        if (kpd) {
+            uint16_t key1 = *(volatile uint16_t *)(kpd + 0x138);
+            uint16_t key2 = *(volatile uint16_t *)(kpd + 0x13c);
+            int d1 = (key1 && key1 != 0xffff) ? mtk_detect_key(key1) : 0;
+            int d2 = (key2 && key2 != 0xffff) ? mtk_detect_key(key2) : 0;
+            int dr = mtk_detect_key(0x11); // hw reset key
+            int dp = mtk_detect_key(0x08); // hw power key
+            int du = mtk_detect_key(0x14); // volume up gpio
+
+            char buf[96];
+            npf_snprintf(buf, sizeof(buf),
+                         "k1=%x k2=%x d1=%d d2=%d rst=%d pwr=%d up=%d",
+                         key1, key2, d1, d2, dr, dp, du);
+            set_env("kaeru_keys", buf);
+            fastboot_publish("kaeru-keys", buf);
+
+            if (d1) {
+                printf("Volume up held (0x%x/0x%x), forcing recovery\n", key1, key2);
+                set_bootmode(BOOTMODE_RECOVERY);
+                show_bootmode(BOOTMODE_RECOVERY);
+            }
+        }
+    }
 
     int spoofing = is_spoofing_enabled();
     fastboot_publish("is-spoofing", spoofing ? "1" : "0");
