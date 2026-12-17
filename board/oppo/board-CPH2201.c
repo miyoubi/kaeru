@@ -147,6 +147,7 @@ void board_late_init(void) {
             if (d1 || d2) {
                 printf("Volume key held (0x%x/0x%x), forcing recovery\n", key1, key2);
                 set_bootmode(BOOTMODE_RECOVERY);
+                show_bootmode(BOOTMODE_RECOVERY);
             }
         }
     }
