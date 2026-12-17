@@ -119,6 +119,25 @@ void board_early_init(void) {
     } else {
         printf("fastboot combo lock check pattern not found!\n");
     }
+
+    // The volume-key combos take their own branches (key codes 0xc and 0xd)
+    // that unconditionally set bootmode 2 (recovery). Remap both to 99
+    // (fastboot) so the volume combos always land in fastboot.
+    addr = SEARCH_PATTERN(LK_START, LK_END, 0x4B54, 0x2202, 0x4630, 0x210D);
+    if (addr) {
+        printf("Found recovery combo (0xd) at 0x%08X\n", addr + 2);
+        PATCH_MEM(addr + 2, 0x2263);
+    } else {
+        printf("recovery combo (0xd) pattern not found!\n");
+    }
+
+    addr = SEARCH_PATTERN(LK_START, LK_END, 0x4B52, 0x2202, 0x4628, 0x210C);
+    if (addr) {
+        printf("Found recovery combo (0xc) at 0x%08X\n", addr + 2);
+        PATCH_MEM(addr + 2, 0x2263);
+    } else {
+        printf("recovery combo (0xc) pattern not found!\n");
+    }
 }
 
 void board_late_init(void) {
