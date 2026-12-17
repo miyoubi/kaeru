@@ -148,6 +148,18 @@ void board_early_init(void) {
     } else {
         printf("generic recovery fallback pattern not found!\n");
     }
+
+    // OPPO's boot-mode fixup runs before LK's key handling and copies the
+    // Preloader-selected mode into LK's global. If that mode is 2 (recovery)
+    // it returns immediately, skipping every key branch. Turn the recovery
+    // store into fastboot (99).
+    addr = SEARCH_PATTERN(LK_START, LK_END, 0x4B08, 0x2202, 0x2001, 0xF85A);
+    if (addr) {
+        printf("Found OPPO recovery fixup at 0x%08X\n", addr + 2);
+        PATCH_MEM(addr + 2, 0x2263);
+    } else {
+        printf("OPPO recovery fixup pattern not found!\n");
+    }
 }
 
 void board_late_init(void) {
