@@ -138,6 +138,16 @@ void board_early_init(void) {
     } else {
         printf("recovery combo (0xc) pattern not found!\n");
     }
+
+    // Generic recovery fallback: reached when the latched key code is 2.
+    // Set bootmode 99 (fastboot) instead of 2 (recovery).
+    addr = SEARCH_PATTERN(LK_START, LK_END, 0xD05D, 0x2302, 0x602B, 0xE7C2);
+    if (addr) {
+        printf("Found generic recovery fallback at 0x%08X\n", addr + 2);
+        PATCH_MEM(addr + 2, 0x2363);
+    } else {
+        printf("generic recovery fallback pattern not found!\n");
+    }
 }
 
 void board_late_init(void) {
