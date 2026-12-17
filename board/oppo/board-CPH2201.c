@@ -112,11 +112,20 @@ void board_late_init(void) {
     printf("Entering late init for OPPO Reno 5 Pro 5G (CPH2201)\n");
 
     // Volume Down + Power is forced to fastboot by the OPPO fixup hook, so
-    // give recovery the Volume Up + Power combo instead. The kpd volume-up
-    // key is GPIO 0x14 (from the device tree).
-    if (mtk_detect_key(0x14)) {
-        printf("Volume up detected, forcing recovery\n");
-        set_bootmode(BOOTMODE_RECOVERY);
+    // give recovery the Volume Up + Power combo instead. The keypad key
+    // codes are read from LK's kpd config structure (pointer at
+    // 0x4C54EB84, codes at +0x138/+0x13C).
+    if (get_bootmode() != BOOTMODE_FASTBOOT) {
+        uint32_t kpd = *(volatile uint32_t *)0x4C54EB84;
+        if (kpd) {
+            uint16_t key1 = *(volatile uint16_t *)(kpd + 0x138);
+            uint16_t key2 = *(volatile uint16_t *)(kpd + 0x13c);
+            if ((key1 && key1 != 0xffff && mtk_detect_key(key1)) ||
+                (key2 && key2 != 0xffff && mtk_detect_key(key2))) {
+                printf("Volume key held (0x%x/0x%x), forcing recovery\n", key1, key2);
+                set_bootmode(BOOTMODE_RECOVERY);
+            }
+        }
     }
 
     int spoofing = is_spoofing_enabled();
