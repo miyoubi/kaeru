@@ -45,6 +45,10 @@ static void apply_lock_spoof(void) {
 // convert a recovery result into fastboot.
 #define OPPO_BOOTMODE_FIXUP 0x4C429354
 
+// Latched when Volume Up is seen during the early fixup, so the late check
+// still knows about it even if the key was released by then.
+static volatile int early_volume_up;
+
 static int oppo_bootmode_hook(void) {
     int ret = ((int (*)(void))(OPPO_BOOTMODE_FIXUP | 1))();
     bootmode_t mode = get_bootmode();
@@ -52,6 +56,9 @@ static int oppo_bootmode_hook(void) {
     if (mode == BOOTMODE_RECOVERY) {
         set_bootmode(BOOTMODE_FASTBOOT);
         printf("[kaeru] recovery -> fastboot\n");
+    } else if (mtk_detect_key(0x11)) {
+        // Volume Up held this early: remember it for the late init.
+        early_volume_up = 1;
     }
 
     return ret;
@@ -140,12 +147,12 @@ void board_late_init(void) {
 
             char buf[96];
             npf_snprintf(buf, sizeof(buf),
-                         "k1=%x k2=%x d1=%d d2=%d rst=%d pwr=%d up=%d",
-                         key1, key2, d1, d2, dr, dp, du);
+                         "early=%d k1=%x k2=%x d1=%d d2=%d rst=%d pwr=%d up=%d",
+                         early_volume_up, key1, key2, d1, d2, dr, dp, du);
             set_env("kaeru_keys", buf);
             fastboot_publish("kaeru-keys", buf);
 
-            if (d1) {
+            if (early_volume_up || d1) {
                 printf("Volume up held (0x%x/0x%x), forcing recovery\n", key1, key2);
                 set_bootmode(BOOTMODE_RECOVERY);
                 show_bootmode(BOOTMODE_RECOVERY);
