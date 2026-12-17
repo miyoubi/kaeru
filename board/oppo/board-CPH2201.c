@@ -25,18 +25,6 @@ static void apply_lock_spoof(void) {
         PATCH_BRANCH(addr, (void *)spoof_lock_state);
     }
 
-    addr = SEARCH_PATTERN(LK_START, LK_END, 0xB1C8, 0x4820, 0x4478);
-    if (addr) {
-        printf("Found fastboot locked-state gate at 0x%08X\n", addr);
-        NOP(addr, 1);
-    }
-
-    addr = SEARCH_PATTERN(LK_START, LK_END, 0x68FB, 0x2B00, 0xD1E6);
-    if (addr) {
-        printf("Found fastboot security gate at 0x%08X\n", addr + 4);
-        PATCH_MEM(addr + 4, 0xE7E6);
-    }
-
     addr = SEARCH_PATTERN(LK_START, LK_END, 0xBB3B, 0x4A91, 0x447A);
     if (addr) {
         printf("Found AVB device state branch at 0x%08X\n", addr);
@@ -103,6 +91,24 @@ void board_early_init(void) {
     // Hook OPPO's boot-mode fixup: recovery is turned into fastboot.
     printf("Hooking OPPO bootmode fixup call at 0x4C40485E\n");
     PATCH_CALL(0x4C40485E, (void *)oppo_bootmode_hook, TARGET_THUMB);
+
+    // Keep fastboot writable no matter what the lock state reports (spoofed
+    // or real). The locked-state gate and the security gate are disabled
+    // unconditionally, and the seccfg assertion helper is forced to report
+    // success.
+    addr = SEARCH_PATTERN(LK_START, LK_END, 0xB1C8, 0x4820, 0x4478);
+    if (addr) {
+        printf("Found fastboot locked-state gate at 0x%08X\n", addr);
+        NOP(addr, 1);
+    }
+
+    addr = SEARCH_PATTERN(LK_START, LK_END, 0x68FB, 0x2B00, 0xD1E6);
+    if (addr) {
+        printf("Found fastboot security gate at 0x%08X\n", addr + 4);
+        PATCH_MEM(addr + 4, 0xE7E6);
+    }
+
+    FORCE_RETURN(0x4C484180, 1);
 }
 
 void board_late_init(void) {
