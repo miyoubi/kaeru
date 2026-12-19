@@ -12,6 +12,7 @@
 // registers the fastboot 'boot' command, so expose it.
 static void cmd_boot(const char* arg, void* data, unsigned sz) {
     (void)arg;
+    video_printf("booting into image...\n");
     ((void (*)(int, void*, unsigned))(0x4C430DF0 | 1))(0, data, sz);
 }
 
