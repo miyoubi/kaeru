@@ -5,6 +5,12 @@
 
 #include <board_ops.h>
 
+#if defined(CONFIG_OPPO_PDSM00)
+#define BOARD_NAME "OPPO Reno 5 Pro 5G (PDSM00)"
+#else
+#define BOARD_NAME "OPPO Reno 5 Pro 5G (CPH2201)"
+#endif
+
 static void late_init_hook(void);
 
 // Spoofed replacement for seccfg_get_lock_state(): report the bootloader as
@@ -68,7 +74,7 @@ static int oppo_bootmode_hook(void) {
 FASTBOOT_CMD(bldr_spoof, "oem bldr_spoof", cmd_spoof_bootloader_lock, 1);
 
 void board_early_init(void) {
-    printf("Entering early init for OPPO Reno 5 Pro 5G (CPH2201)\n");
+    printf("Entering early init for %s\n", BOARD_NAME);
 
     uint32_t addr = 0;
 
@@ -124,7 +130,7 @@ void board_early_init(void) {
 }
 
 void board_late_init(void) {
-    printf("Entering late init for OPPO Reno 5 Pro 5G (CPH2201)\n");
+    printf("Entering late init for %s\n", BOARD_NAME);
 
     // Volume Down + Power is forced to fastboot by the OPPO fixup hook, so
     // recovery uses Volume Up + Power. The keypad key codes are read from
