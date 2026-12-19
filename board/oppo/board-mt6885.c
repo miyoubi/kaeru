@@ -127,6 +127,20 @@ void board_early_init(void) {
     // such pointer. Hook the actual bl to app() so board_late_init() runs.
     printf("Hooking app() call at 0x4C429D10\n");
     PATCH_CALL(0x4C429D10, (void *)late_init_hook, TARGET_THUMB);
+
+    // AVB: force ALLOW_VERIFICATION_ERROR and accept vbmeta signed with
+    // any public key.
+    addr = SEARCH_PATTERN(LK_START, LK_END, 0xB510, 0xB198, 0x2801, 0xD10C);
+    if (addr) FORCE_RETURN(addr, 0);
+
+    addr = SEARCH_PATTERN(LK_START, LK_END, 0x429A, 0xF000, 0x818C);
+    if (addr) PATCH_MEM(addr, 0x451B); // cmp r3, r3
+
+    addr = SEARCH_PATTERN(LK_START, LK_END, 0xF47F, 0xAE6B, 0xE688);
+    if (addr) NOP(addr, 2);
+
+    addr = SEARCH_PATTERN(LK_START, LK_END, 0x2B00, 0xF47F, 0xAE50);
+    if (addr) PATCH_MEM(addr, 0x2301); // movs r3, #1
 }
 
 void board_late_init(void) {
