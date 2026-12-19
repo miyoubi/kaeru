@@ -5,6 +5,36 @@
 
 #include <board_ops.h>
 
+// ---- clear pending recovery state --------------------------------------
+// Recovery commands live in the first block of the misc partition and are
+// normally cleared by recovery itself. If recovery fails to start they stay
+// set and LK retries forever. This command zeroes that block and clears the
+// persistent reboot-recovery flag as well.
+#define PARTITION_WRITE 0x4C4617D8
+#define CLEAR_BOOT_FLAG 0x4C420CDC
+
+static void cmd_clearmisc(const char* arg, void* data, unsigned sz) {
+    (void)arg;
+    (void)data;
+    (void)sz;
+
+    static uint8_t zero[0x800];
+
+    long r = ((long (*)(const char*, long long, uint8_t*, size_t))(PARTITION_WRITE | 1))(
+        "misc", 0, zero, sizeof(zero));
+
+    ((void (*)(int))(CLEAR_BOOT_FLAG | 1))(0);
+
+    if (r < 0) {
+        fastboot_fail("failed to clear misc");
+        return;
+    }
+    fastboot_okay("misc cleared");
+}
+
+FASTBOOT_CMD(clearmisc, "oem clearmisc", cmd_clearmisc, 1);
+
+
 #if defined(CONFIG_OPPO_PDSM00)
 #define BOARD_NAME "OPPO Reno 5 Pro 5G (PDSM00)"
 #else
@@ -161,7 +191,6 @@ void board_late_init(void) {
             if (early_volume_up || d1) {
                 printf("Volume up held (0x%x/0x%x), forcing recovery\n", key1, key2);
                 set_bootmode(BOOTMODE_RECOVERY);
-                show_bootmode(BOOTMODE_RECOVERY);
             }
         }
     }
