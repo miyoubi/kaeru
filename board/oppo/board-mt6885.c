@@ -5,6 +5,18 @@
 
 #include <board_ops.h>
 
+// ---- fastboot boot -----------------------------------------------------
+// LK already has an in-memory boot image loader/booter at 0x4C430DF0
+// (validates the ANDROID! header, checks kernel/ramdisk addresses against
+// the download buffer, copies them and jumps). The stock LK simply never
+// registers the fastboot 'boot' command, so expose it.
+static void cmd_boot(const char* arg, void* data, unsigned sz) {
+    (void)arg;
+    ((void (*)(int, void*, unsigned))(0x4C430DF0 | 1))(0, data, sz);
+}
+
+FASTBOOT_CMD(boot, "boot", cmd_boot, 1);
+
 #if defined(CONFIG_OPPO_PDSM00)
 #define BOARD_NAME "OPPO Reno 5 Pro 5G (PDSM00)"
 #else
