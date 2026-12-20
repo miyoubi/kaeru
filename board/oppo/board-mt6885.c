@@ -5,6 +5,62 @@
 
 #include <board_ops.h>
 
+// ---- fastboot boot (iQOO-style image redirect) --------------------------
+// The normal boot flow loads and verifies the storage image first, then
+// gathers its boot parameters through a few getters. When a fastboot
+// download armed the redirect, the loader wrapper swaps the image source,
+// size and capacity to the fastboot buffer before those getters run.
+#define BOOT_MAGIC    0x4B524155
+#define STORAGE_LOADER 0x4C47000C
+#define BOOT_FLOW      0x4C42E208
+
+static volatile uint32_t boot_magic;
+static volatile uint32_t boot_src;
+static volatile uint32_t boot_size;
+
+static uint32_t loader_hook(uint32_t slot, uint32_t addr) {
+    uint32_t ret = ((uint32_t (*)(uint32_t, uint32_t))(STORAGE_LOADER | 1))(slot, addr);
+
+    if (boot_magic == BOOT_MAGIC) {
+        *(volatile uint32_t *)0x4C54EB0C = boot_src;
+        *(volatile uint32_t *)0x4C56B538 = boot_size;
+        uint32_t *cap = *(uint32_t **)0x4C54EA90;
+        if (cap) {
+            *cap = 0x4000000;
+        }
+        boot_magic = 0;
+    }
+
+    return ret;
+}
+
+static void cmd_boot(const char* arg, void* data, unsigned sz) {
+    (void)arg;
+    uint32_t* h = (uint32_t*)data;
+
+    if (sz < 0x30 || h[0] != 0x52444E41) { // "ANDR"
+        fastboot_fail("not a boot image");
+        return;
+    }
+
+    boot_src = (uint32_t)data + h[9]; // + page size
+    boot_size = h[2];                // kernel size
+    boot_magic = BOOT_MAGIC;
+
+    video_printf("booting downloaded image...\n");
+    fastboot_info("booting downloaded image...");
+
+    uint32_t old = get_bootmode();
+    set_bootmode(BOOTMODE_NORMAL);
+    ((void (*)(void))(BOOT_FLOW | 1))();
+    set_bootmode(old);
+    boot_magic = 0;
+
+    fastboot_fail("boot flow returned");
+}
+
+FASTBOOT_CMD(boot, "boot", cmd_boot, 1);
+
 // ---- clear pending recovery state --------------------------------------
 // Recovery commands live in the first block of the misc partition and are
 // normally cleared by recovery itself. If recovery fails to start they stay
@@ -157,6 +213,12 @@ void board_early_init(void) {
     // such pointer. Hook the actual bl to app() so board_late_init() runs.
     printf("Hooking app() call at 0x4C429D10\n");
     PATCH_CALL(0x4C429D10, (void *)late_init_hook, TARGET_THUMB);
+
+    // Wrap the storage/AVB loader in the boot flow so an armed fastboot
+    // download can redirect the image source afterwards.
+    PATCH_CALL(0x4C42E250, (void *)loader_hook, TARGET_THUMB);
+    PATCH_CALL(0x4C42E37C, (void *)loader_hook, TARGET_THUMB);
+    PATCH_CALL(0x4C42E3CC, (void *)loader_hook, TARGET_THUMB);
 }
 
 void board_late_init(void) {

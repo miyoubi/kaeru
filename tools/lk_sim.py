@@ -140,7 +140,9 @@ def main():
             v -= 1 << 25
         return addr + 4 + v
 
-    for name, site in [('OPPO fixup hook', 0x4C40485E), ('app() hook', 0x4C429D10)]:
+    for name, site in [('OPPO fixup hook', 0x4C40485E), ('app() hook', 0x4C429D10),
+                       ('storage loader #1', 0x4C42E250), ('storage loader #2', 0x4C42E37C),
+                       ('storage loader #3', 0x4C42E3CC)]:
         tgt = bl_target(site)
         ok = PAYLOAD <= tgt < PAYLOAD + 0x10000
         print('%s %-38s @0x%08X -> 0x%08X' % ('OK  ' if ok else 'FAIL', name, site, tgt))
