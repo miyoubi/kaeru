@@ -6,19 +6,19 @@
 #include <board_ops.h>
 
 // ---- persistent breadcrumbs --------------------------------------------
-#define CRUMB_OFF 0x13FF000
+#define CRUMB_OFF 0x1000
 #define CRUMB_MAGIC 0x4B524155
 
 static void crumb(uint32_t stage, uint32_t a, uint32_t b) {
     uint32_t buf[6] = {CRUMB_MAGIC, stage, a, b, 0, 0};
     ((long (*)(const char*, long long, uint32_t*, size_t))(0x4C4617D8 | 1))(
-        "expdb", CRUMB_OFF, buf, sizeof(buf));
+        "misc", CRUMB_OFF, buf, sizeof(buf));
 }
 
 static void crumb_read(void) {
     uint32_t buf[6] = {0};
     ((long (*)(const char*, long long, uint32_t*, size_t))(CONFIG_PARTITION_READ_ADDRESS | 1))(
-        "expdb", CRUMB_OFF, buf, sizeof(buf));
+        "misc", CRUMB_OFF, buf, sizeof(buf));
     char msg[64];
     npf_snprintf(msg, sizeof(msg), "crumb %x %x %x %x", buf[0], buf[1], buf[2], buf[3]);
     fastboot_info(msg);
