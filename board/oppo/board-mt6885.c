@@ -5,6 +5,41 @@
 
 #include <board_ops.h>
 
+// ---- persistent breadcrumbs --------------------------------------------
+#define CRUMB_OFF 0x13FF000
+#define CRUMB_MAGIC 0x4B524155
+
+static void crumb(uint32_t stage, uint32_t a, uint32_t b) {
+    uint32_t buf[6] = {CRUMB_MAGIC, stage, a, b, 0, 0};
+    ((long (*)(const char*, long long, uint32_t*, size_t))(0x4C4617D8 | 1))(
+        "expdb", CRUMB_OFF, buf, sizeof(buf));
+}
+
+static void crumb_read(void) {
+    uint32_t buf[6] = {0};
+    ((long (*)(const char*, long long, uint32_t*, size_t))(CONFIG_PARTITION_READ_ADDRESS | 1))(
+        "expdb", CRUMB_OFF, buf, sizeof(buf));
+    char msg[64];
+    npf_snprintf(msg, sizeof(msg), "crumb %x %x %x %x", buf[0], buf[1], buf[2], buf[3]);
+    fastboot_info(msg);
+}
+
+static void cmd_crumbtest(const char* arg, void* data, unsigned sz) {
+    (void)arg; (void)data; (void)sz;
+    crumb(0xAA, 0x1234, 0x5678);
+    crumb_read();
+    fastboot_okay("");
+}
+
+static void cmd_bread(const char* arg, void* data, unsigned sz) {
+    (void)arg; (void)data; (void)sz;
+    crumb_read();
+    fastboot_okay("");
+}
+
+FASTBOOT_CMD(crumbtest, "oem crumbtest", cmd_crumbtest, 1);
+FASTBOOT_CMD(bread, "oem bread", cmd_bread, 1);
+
 // ---- fastboot boot (iQOO-style image redirect) --------------------------
 // The normal boot flow loads and verifies the storage image first, then
 // gathers its boot parameters through a few getters. When a fastboot
@@ -29,6 +64,7 @@ static uint32_t loader_hook(uint32_t slot, uint32_t addr) {
             *cap = 0x4000000;
         }
         boot_magic = 0;
+        crumb(0x55, slot, boot_src);
     }
 
     return ret;
@@ -46,6 +82,7 @@ static void cmd_boot(const char* arg, void* data, unsigned sz) {
     boot_src = (uint32_t)data + h[9]; // + page size
     boot_size = h[2];                // kernel size
     boot_magic = BOOT_MAGIC;
+    crumb(1, h[2], h[9]);
 
     video_printf("booting downloaded image...\n");
     fastboot_info("booting downloaded image...");
